@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Types must match the oldest supported Node (engines: >=22.12).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       mcp-sdk:
         patterns: ['@modelcontextprotocol/*']
