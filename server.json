@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.wanadev/pennylane-mcp",
+  "title": "Pennylane",
+  "description": "Pennylane accounting API v2: invoices, customers, suppliers, ledger, transactions. Read-only by default.",
+  "repository": { "url": "https://github.com/wanadev/pennylane-mcp", "source": "github" },
+  "version": "0.4.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@wanadev/pennylane-mcp",
+      "version": "0.4.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "PENNYLANE_API_KEY", "description": "Pennylane API token", "isRequired": true, "isSecret": true },
+        { "name": "PENNYLANE_COMPANY_ID", "description": "Company id, for firm tokens", "isRequired": false },
+        { "name": "PENNYLANE_MCP_ALLOW_WRITES", "description": "Set to true to expose create/update/delete operations", "isRequired": false },
+        { "name": "PENNYLANE_MCP_TOOLSETS", "description": "Comma-separated toolsets, or all", "isRequired": false },
+        { "name": "PENNYLANE_MCP_MODE", "description": "dynamic (default) or full", "isRequired": false }
+      ]
+    }
+  ]
+}
