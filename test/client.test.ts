@@ -5,6 +5,26 @@ import { formatPayload } from '../src/format.js';
 import { fakeFetch, json } from './helpers.js';
 
 const BASE = 'https://app.pennylane.com/api/external/v2';
+
+/**
+ * A fetch that never answers until aborted. It holds a ref'd timer: abort
+ * timers are unref'd, and on Node 22 the test runner otherwise sees an idle
+ * event loop and cancels the test.
+ */
+function hangingFetch(onCall?: () => void): typeof fetch {
+  return ((_: unknown, init?: RequestInit) => {
+    onCall?.();
+    const keepAlive = setInterval(() => {}, 1_000);
+    return new Promise((_r, reject) => {
+      const stop = (): void => {
+        clearInterval(keepAlive);
+        reject(init?.signal?.reason);
+      };
+      if (init?.signal?.aborted) return stop();
+      init?.signal?.addEventListener('abort', stop, { once: true });
+    });
+  }) as typeof fetch;
+}
 const noWait = { minIntervalMs: 0, sleep: async () => {} };
 
 test('path parameters cannot escape their segment', () => {
@@ -44,20 +64,14 @@ test('gives up after maxRetries on GET', async () => {
 });
 
 test('times out a hanging request', async () => {
-  const hang = ((_: unknown, init?: RequestInit) =>
-    new Promise((_r, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))) as typeof fetch;
-  const c = new PennylaneClient('k', { fetch: hang, timeoutMs: 50, maxRetries: 0, ...noWait });
+  const c = new PennylaneClient('k', { fetch: hangingFetch(), timeoutMs: 50, maxRetries: 0, ...noWait });
   await assert.rejects(c.request({ method: 'GET', path: '/x' }), /did not answer within 50 ms/);
 });
 
 test('cancellation aborts without retrying', async () => {
   const ac = new AbortController();
   let calls = 0;
-  const hang = ((_: unknown, init?: RequestInit) => {
-    calls++;
-    return new Promise((_r, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)));
-  }) as typeof fetch;
-  const c = new PennylaneClient('k', { fetch: hang, ...noWait });
+  const c = new PennylaneClient('k', { fetch: hangingFetch(() => calls++), ...noWait });
   const p = c.request({ method: 'GET', path: '/x', signal: ac.signal });
   ac.abort();
   await assert.rejects(p, /cancelled/);
