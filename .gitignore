@@ -5,4 +5,4 @@ build
 .env
 .env.*
 !.env.example
-src/generated/tools.ts
+src/generated/
