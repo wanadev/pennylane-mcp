@@ -19,7 +19,7 @@ export function fakeFetch(respond: (req: Recorded) => Response | Promise<Respons
       method: init?.method ?? 'GET',
       url: new URL(String(input)),
       headers: new Headers(init?.headers),
-      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      body: init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined,
     };
     calls.push(rec);
     return respond(rec);
@@ -42,6 +42,7 @@ export function testConfig(over: Partial<Config> = {}): Config {
     allowedHosts: [],
     maxResultChars: 48_000,
     timeoutMs: 1_000,
+    uploadDirs: [],
     listToolsets: false,
     ...over,
   };

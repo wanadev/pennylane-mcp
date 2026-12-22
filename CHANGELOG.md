@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `pennylane_cash_forecast`: week-by-week cash projection per currency from current bank balances and the deadlines of open customer and supplier invoices. Overdue, undated and beyond-horizon amounts are reported apart, with the lowest projected balance.
+- `pennylane_financial_summary`: income statement summary for a period from the trial balance (French chart of accounts): revenue, operating, financial and exceptional results, income tax, net result, payroll, external charges, VAT collected and deductible, amounts per account group, and the change versus the same period one year earlier.
+- `pennylane_suggest_matches`: bank reconciliation suggestions. Scores each bank transaction against open invoices (amount, invoice number in the label, counterparty, label words, dates) and returns the operation and arguments that would record the match. Read-only: recording a match still goes through the write operations.
+- `pennylane_upload_file`: uploads a PDF or image as a file attachment, or imports a Factur-X / UBL / CII supplier e-invoice. Needs `--allow-writes` and `PENNYLANE_MCP_UPLOAD_DIRS` / `--upload-dirs`. Files must sit inside those folders (symlinks resolved, hidden files refused), are typed from their content, and are capped at 100 MB.
+
+### Changed
+
+- The HTTP client sends `FormData` bodies as multipart/form-data.
+
 ## 0.4.0
 
 ### Breaking

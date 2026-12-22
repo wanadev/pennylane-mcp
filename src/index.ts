@@ -22,6 +22,7 @@ async function main(): Promise<void> {
 
   const factory = createServerFactory(config, version);
   log(`v${version}: ${describeSelection(config)}`);
+  if (config.uploadDirs.length && config.readOnly) log('warning: upload folders are ignored in read-only mode (add --allow-writes).');
 
   let close: () => Promise<void>;
   if (config.transport === 'http') {

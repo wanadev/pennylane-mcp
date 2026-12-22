@@ -11,11 +11,14 @@ test('dynamic mode exposes a small tool list with annotations', async () => {
     'pennylane_aged_payables',
     'pennylane_aged_receivables',
     'pennylane_call_operation',
+    'pennylane_cash_forecast',
     'pennylane_describe_operation',
+    'pennylane_financial_summary',
     'pennylane_search_operations',
+    'pennylane_suggest_matches',
   ]);
   const size = JSON.stringify(tools).length;
-  assert.ok(size < 20_000, `tools/list is ${size} bytes`);
+  assert.ok(size < 30_000, `tools/list is ${size} bytes`);
   for (const t of tools) assert.equal(t.annotations?.readOnlyHint, true, t.name);
 });
 

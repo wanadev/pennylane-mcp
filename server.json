@@ -16,7 +16,8 @@
         { "name": "PENNYLANE_COMPANY_ID", "description": "Company id, for firm tokens", "isRequired": false },
         { "name": "PENNYLANE_MCP_ALLOW_WRITES", "description": "Set to true to expose create/update/delete operations", "isRequired": false },
         { "name": "PENNYLANE_MCP_TOOLSETS", "description": "Comma-separated toolsets, or all", "isRequired": false },
-        { "name": "PENNYLANE_MCP_MODE", "description": "dynamic (default) or full", "isRequired": false }
+        { "name": "PENNYLANE_MCP_MODE", "description": "dynamic (default) or full", "isRequired": false },
+        { "name": "PENNYLANE_MCP_UPLOAD_DIRS", "description": "Folders files may be uploaded from (needs writes enabled)", "isRequired": false }
       ]
     }
   ]

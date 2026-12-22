@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { test } from 'node:test';
 import { parseConfig } from '../src/config.js';
 
@@ -33,4 +34,10 @@ test('http transport requires a strong token', () => {
 
 test('missing key is an error', () => {
   assert.throws(() => parseConfig(argv(), {}, '1'), /PENNYLANE_API_KEY/);
+});
+
+test('upload folders are split on the platform delimiter and made absolute', () => {
+  const c = parseConfig(argv(), { PENNYLANE_API_KEY: 'k', PENNYLANE_MCP_UPLOAD_DIRS: ['/tmp/a', 'rel'].join(path.delimiter) }, '1');
+  assert.deepEqual(c.uploadDirs, ['/tmp/a', path.resolve('rel')]);
+  assert.deepEqual(parseConfig(argv(), { PENNYLANE_API_KEY: 'k' }, '1').uploadDirs, []);
 });
