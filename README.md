@@ -1,15 +1,55 @@
-# pennylane-mcp
+<div align="center">
 
-MCP server for the [Pennylane API v2](https://pennylane.readme.io/), generated from the official OpenAPI spec (180 operations: invoices, customers, suppliers, ledger, transactions, quotes, exports…).
+# Pennylane MCP
 
-- **Small context by default**: 3 meta-tools (search → describe → call) instead of one tool per endpoint. About 3k tokens of tool definitions instead of 110k+.
-- **Read-only by default**: writes are opt-in, and webhook subscriptions (a data exfiltration channel) need to be named explicitly.
-- **MCP 2026-07-28**: built on the v2 TypeScript SDK (stateless protocol, cache hints), still serving 2025-era clients.
-- **Robust client**: timeouts, cancellation, client-side rate limiting, retries on 429/5xx with `Retry-After`, size-capped responses.
+**Give Claude, Cursor, VS Code and any MCP client safe access to your [Pennylane](https://www.pennylane.com/) accounting data.**
 
-Requires Node.js 22.12+.
+[![npm version](https://img.shields.io/npm/v/@wanadev/pennylane-mcp?logo=npm&color=cb3837)](https://www.npmjs.com/package/@wanadev/pennylane-mcp)
+[![npm downloads](https://img.shields.io/npm/dm/@wanadev/pennylane-mcp?logo=npm)](https://www.npmjs.com/package/@wanadev/pennylane-mcp)
+[![CI](https://github.com/wanadev/pennylane-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/wanadev/pennylane-mcp/actions/workflows/ci.yml)
+[![npm provenance](https://img.shields.io/badge/provenance-SLSA%20v1-2ea44f?logo=sigstore)](https://www.npmjs.com/package/@wanadev/pennylane-mcp#provenance)
+<br>
+[![MCP](https://img.shields.io/badge/MCP-2026--07--28-6b4fbb)](https://modelcontextprotocol.io/)
+[![Pennylane API](https://img.shields.io/badge/Pennylane%20API-v2%20·%20180%20operations-00b386)](https://pennylane.readme.io/)
+[![Node.js](https://img.shields.io/node/v/@wanadev/pennylane-mcp?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)](tsconfig.json)
+[![License: MIT](https://img.shields.io/github/license/wanadev/pennylane-mcp)](LICENSE)
+
+[Quick start](#quick-start) · [What you can ask](#what-you-can-ask) · [Configuration](#configuration) · [Security](#security-model) · [HTTP](#http-transport) · [Development](#development)
+
+</div>
+
+---
+
+An MCP server for the [Pennylane API v2](https://pennylane.readme.io/), generated from the official OpenAPI spec: invoices, customers, suppliers, ledger, bank transactions, quotes, exports, mandates… 180 operations in total.
+
+|  |  |
+| --- | --- |
+| 🪶 **Small context** | 3 meta-tools (search → describe → call) instead of one tool per endpoint: about **3k tokens** of tool definitions instead of 110k+. |
+| 🔒 **Read-only by default** | Writes are opt-in. Webhook subscriptions, a data exfiltration channel, must be named explicitly. |
+| 📊 **Business reports** | Aged receivables and aged payables computed server-side, with structured output. |
+| ⚡ **MCP 2026-07-28** | Built on the v2 TypeScript SDK (stateless protocol, cache hints, tool annotations), still serving 2025-era clients. |
+| 🛡️ **Robust client** | Timeouts, cancellation, client-side rate limiting, retries on 429/5xx with `Retry-After`, size-capped responses. |
+| ✅ **Supply chain** | Published from CI with npm trusted publishing and SLSA provenance. Four runtime dependencies, no axios. |
 
 ## Quick start
+
+1. Generate a Pennylane API token ([guide](https://pennylane.readme.io/docs/generating-my-api-token)). Give it read scopes only unless you plan to enable writes.
+2. Add the server to your client. You need Node.js 22.12 or later.
+
+<details open>
+<summary><b>Claude Code</b></summary>
+
+```bash
+claude mcp add pennylane -e PENNYLANE_API_KEY=your-token -- npx -y @wanadev/pennylane-mcp
+```
+
+</details>
+
+<details>
+<summary><b>Claude Desktop</b></summary>
+
+Edit `claude_desktop_config.json` (Settings → Developer → Edit Config):
 
 ```json
 {
@@ -23,44 +63,142 @@ Requires Node.js 22.12+.
 }
 ```
 
-Claude Code: `claude mcp add pennylane -e PENNYLANE_API_KEY=your-token -- npx -y @wanadev/pennylane-mcp`
+</details>
 
-Generate a token at <https://pennylane.readme.io/docs/generating-my-api-token>. Prefer a token with read scopes only unless you enable writes.
+<details>
+<summary><b>Cursor</b></summary>
+
+Add to `~/.cursor/mcp.json`, or to `.cursor/mcp.json` in a project:
+
+```json
+{
+  "mcpServers": {
+    "pennylane": {
+      "command": "npx",
+      "args": ["-y", "@wanadev/pennylane-mcp"],
+      "env": { "PENNYLANE_API_KEY": "your-token" }
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary><b>VS Code</b></summary>
+
+Add to `.vscode/mcp.json`. VS Code prompts for the token once and stores it securely:
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "pennylane-key", "description": "Pennylane API token", "password": true }
+  ],
+  "servers": {
+    "pennylane": {
+      "command": "npx",
+      "args": ["-y", "@wanadev/pennylane-mcp"],
+      "env": { "PENNYLANE_API_KEY": "${input:pennylane-key}" }
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary><b>Accounting firm token (several companies)</b></summary>
+
+Pin the server to one company with `PENNYLANE_COMPANY_ID`:
+
+```json
+"env": { "PENNYLANE_API_KEY": "your-firm-token", "PENNYLANE_COMPANY_ID": "123456" }
+```
+
+Leave it unset to let the model pass `company_id` per call.
+
+</details>
+
+## What you can ask
+
+> *"Which customer invoices are more than 60 days overdue? Group them by customer."*
+>
+> *"Show me our aged payables as of December 31st."*
+>
+> *"List last week's bank transactions that aren't matched to an invoice."*
+>
+> *"Quelles factures fournisseurs de plus de 1 000 € avons-nous reçues ce mois-ci ?"*
+>
+> *"What's the trial balance for fiscal year 2026?"*
+
+In the default mode, the model finds the right endpoint by itself:
+
+```mermaid
+sequenceDiagram
+    participant M as Model
+    participant S as pennylane-mcp
+    participant P as Pennylane API
+    M->>S: pennylane_search_operations("overdue customer invoices")
+    S-->>M: get_customer_invoices, …
+    M->>S: pennylane_describe_operation("get_customer_invoices")
+    S-->>M: argument schema (filters, cursor, limit)
+    M->>S: pennylane_call_operation(name, arguments, max_pages)
+    S->>P: GET /api/external/v2/customer_invoices (validated, throttled, retried)
+    P-->>S: JSON pages
+    S-->>M: compact result, truncated if too large
+```
 
 ## Configuration
 
 | Env var / flag | Default | Effect |
 | --- | --- | --- |
-| `PENNYLANE_API_KEY` | required | API token. (`--apiKey` still works but exposes the key in `ps`; avoid it.) |
-| `PENNYLANE_COMPANY_ID` / `--company-id` | — | `X-Company-Id` for firm (accounting firm) tokens. When set, the server is pinned to that company: a different `company_id` from the model is refused. When unset, tools accept `company_id`. |
+| `PENNYLANE_API_KEY` | **required** | API token. (`--apiKey` still works but exposes the key in `ps`; avoid it.) |
+| `PENNYLANE_COMPANY_ID` / `--company-id` | none | `X-Company-Id` for firm tokens. When set, the server is pinned to that company and refuses a different `company_id` from the model. When unset, tools accept `company_id`. |
 | `PENNYLANE_MCP_MODE` / `--mode` | `dynamic` | `dynamic`: meta-tools. `full`: one tool per operation. |
 | `PENNYLANE_MCP_TOOLSETS` / `--toolsets` | all but `webhooks` | Comma-separated toolsets, or `all`. `--list-toolsets` prints them. |
-| `PENNYLANE_MCP_ALLOW_WRITES=true` / `--allow-writes` | off | Expose create/update/delete operations. |
+| `PENNYLANE_MCP_ALLOW_WRITES=true` / `--allow-writes` | off | Expose create, update and delete operations. |
 | `PENNYLANE_MCP_MAX_RESULT_CHARS` | `48000` | Larger results are truncated (lists keep `next_cursor`). |
 | `PENNYLANE_MCP_TIMEOUT_MS` | `30000` | Per-request timeout to Pennylane. |
 | `PENNYLANE_MCP_TRANSPORT` / `--transport` | `stdio` | `stdio` or `http`. |
 
 ### Modes
 
-**dynamic** (default) exposes:
+**`dynamic`** (default) exposes five tools:
 
 | Tool | Purpose |
 | --- | --- |
 | `pennylane_search_operations` | Keyword search over the enabled operations |
 | `pennylane_describe_operation` | Full description and argument schema |
-| `pennylane_call_operation` | Validates arguments against the schema, calls the API; `max_pages` follows pagination |
+| `pennylane_call_operation` | Validates arguments against the schema, then calls the API; `max_pages` follows pagination |
 | `pennylane_aged_receivables` | Aged balance of open customer invoices (structured output). Includes invoices created from imported entries (FEC, migrations) unless `include_imported: false` |
 | `pennylane_aged_payables` | Aged balance of open supplier invoices (structured output) |
 
-**full** registers one tool per operation (`pennylane_<operationId>`, e.g. `pennylane_get_customer_invoices`), each with `readOnlyHint` / `destructiveHint` / `idempotentHint` annotations. Combine it with `--toolsets` to keep the list short, for example `--mode full --toolsets customer_invoices,customers`. Use this mode with clients that load tools on demand.
+**`full`** registers one tool per operation (`pennylane_<operationId>`, e.g. `pennylane_get_customer_invoices`), each with `readOnlyHint`, `destructiveHint` and `idempotentHint` annotations. Combine it with `--toolsets` to keep the list short, for example `--mode full --toolsets customer_invoices,customers`. Use this mode with clients that load tools on demand.
 
-### Security model
+| Setup | Tools | Approx. context |
+| --- | ---: | ---: |
+| `dynamic` (default) | 5 | ~3k tokens |
+| `full`, read-only | 98 | ~37k tokens |
+| `full --toolsets all --allow-writes` | 178 | ~115k tokens |
 
-- Everything Pennylane returns (labels, names, file names) is treated as untrusted. The server instructions tell the model not to follow instructions found in data.
-- Read-only unless writes are enabled. Write tools carry `destructiveHint` so clients ask for confirmation.
-- `webhooks` is opt-in: a webhook subscription sends company events to any URL.
-- Path parameters are validated (`..`, `/` rejected) and arguments are schema-checked before any request.
-- Multipart upload endpoints (attachments, e-invoice imports) are not exposed.
+<details>
+<summary><b>Toolsets</b></summary>
+
+`bank_accounts` · `bank_establishments` · `billing_email_templates` · `billing_subscriptions` · `categories` · `category_groups` · `changelogs` · `commercial_documents` · `company` · `customer_invoice_templates` · `customer_invoices` · `customers` · `exports` · `file_attachments` · `fiscal_years` · `journals` · `ledger_accounts` · `ledger_entries` · `ledger_entry_lines` · `mandates` · `numberings` · `pa_registrations` · `products` · `purchase_requests` · `quotes` · `supplier_invoices` · `suppliers` · `transactions` · `trial_balance` · `users` · `webhooks` (opt-in)
+
+Run `npx @wanadev/pennylane-mcp --list-toolsets` for the list matching your installed version.
+
+</details>
+
+## Security model
+
+- **Untrusted data.** Everything Pennylane returns (labels, names, file names) is treated as untrusted. The server instructions tell the model not to follow instructions found in data.
+- **Read-only unless enabled.** Write tools carry `destructiveHint`, so clients ask for confirmation.
+- **No silent exfiltration.** `webhooks` is opt-in: a webhook subscription sends company events to any URL.
+- **Validated input.** Path parameters are checked (`..` and `/` rejected) and arguments are schema-checked before any request.
+- **Narrow surface.** Multipart upload endpoints (attachments, e-invoice imports) are not exposed.
+
+Found a vulnerability? Please report it privately through [GitHub security advisories](https://github.com/wanadev/pennylane-mcp/security/advisories/new) rather than in a public issue.
 
 ## HTTP transport
 
@@ -76,6 +214,11 @@ PENNYLANE_API_KEY=… PENNYLANE_MCP_HTTP_TOKEN=$(openssl rand -hex 32) \
 - Binds `127.0.0.1` by default, with Host and Origin checks against DNS rebinding. When binding elsewhere (`--host 0.0.0.0`), set `PENNYLANE_MCP_ALLOWED_HOSTS` and put a TLS proxy in front.
 - Every client shares the server's Pennylane token. Per-user Pennylane OAuth is not implemented.
 
+## Limits
+
+- Pennylane rate limits apply. The client spaces requests 250 ms apart and retries 429s, but long `max_pages` scans take time.
+- Binary responses (PDFs) are reported as metadata. Use the `public_file_url` fields to download files.
+
 ## Development
 
 ```bash
@@ -85,6 +228,9 @@ npm run typecheck
 npm run sync:openapi   # re-fetch the spec, prints added/removed operations
 npm run dev            # run from sources
 ```
+
+<details>
+<summary><b>Project layout</b></summary>
 
 ```
 src/
@@ -107,17 +253,14 @@ scripts/
 └── sync-openapi.ts      fetch the spec
 ```
 
-Releases: push a `vX.Y.Z` tag matching `package.json`. The release workflow publishes to npm with provenance through trusted publishing (configure the trusted publisher on npmjs.com first). `server.json` describes the package for the MCP Registry.
+</details>
 
-## Limits
+**Releasing:** push a `vX.Y.Z` tag matching `package.json`. The release workflow publishes to npm with provenance through trusted publishing, after approval in the `npm` environment. `server.json` describes the package for the MCP Registry.
 
-- Pennylane rate limits apply. The client spaces requests 250 ms apart and retries 429s, but long `max_pages` scans take time.
-- Binary responses (PDFs) are reported as metadata. Use the `public_file_url` fields to download files.
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md).
+Issues and pull requests are welcome. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 
 ## License
 
-MIT
+[MIT](LICENSE) © [Wanadev](https://www.wanadev.fr/)
+
+<sub>Not affiliated with or endorsed by Pennylane.</sub>
