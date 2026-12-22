@@ -3,48 +3,11 @@ import * as z from 'zod';
 import type { CatalogEntry } from '../catalog.js';
 import type { PennylaneClient } from '../client.js';
 import { errorResult } from '../format.js';
-import { executeOperation, MAX_PAGES } from './execute.js';
+import { MAX_PAGES } from './execute.js';
+import { cents, companyIdInput, fetchOpenInvoices, fmt, isOpen, type OpenItem, structured } from './shared.js';
 
 const BUCKETS = ['not_due', 'overdue_1_30', 'overdue_31_60', 'overdue_61_90', 'overdue_over_90', 'no_deadline'] as const;
 type Bucket = (typeof BUCKETS)[number];
-
-/** Customer invoice statuses that are not money owed (or not yet issued). */
-const NOT_RECEIVABLE = new Set([
-  'archived',
-  'cancelled',
-  'draft',
-  'proforma',
-  'shipping_order',
-  'purchasing_order',
-  'paid',
-]);
-
-function isOpen(inv: OpenItem): boolean {
-  if (inv.paid || inv.draft || inv.archived_at) return false;
-  if (inv.status && (NOT_RECEIVABLE.has(inv.status) || inv.status.startsWith('estimate'))) return false;
-  return true;
-}
-
-interface OpenItem {
-  status?: string;
-  archived_at?: string | null;
-  id: number;
-  invoice_number?: string | null;
-  date?: string | null;
-  deadline?: string | null;
-  currency?: string;
-  paid?: boolean;
-  draft?: boolean;
-  remaining_amount_with_tax?: string | null;
-  customer?: { id: number } | null;
-  supplier?: { id: number } | null;
-}
-
-/** Amounts are decimal strings; sum in cents to avoid float drift. */
-function cents(v: string | null | undefined): number {
-  const n = Number(v ?? 0);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
-}
 
 function bucketFor(deadline: string | null | undefined, asOf: Date): Bucket {
   if (!deadline) return 'no_deadline';
@@ -77,10 +40,6 @@ type AgingOutput = z.infer<typeof agingOutput>;
 
 function emptyBuckets(): Record<Bucket, number> {
   return Object.fromEntries(BUCKETS.map((b) => [b, 0])) as Record<Bucket, number>;
-}
-
-function fmt(c: number): string {
-  return (c / 100).toFixed(2);
 }
 
 export function computeAging(items: OpenItem[], side: 'customer' | 'supplier', asOf: Date, complete: boolean, top: number): AgingOutput {
@@ -128,7 +87,7 @@ const agingInput = z.object({
   as_of: z.iso.date().optional().describe('Reference date for ageing (default: today).'),
   max_pages: z.number().int().min(1).max(MAX_PAGES).default(10).describe('Pages of 100 invoices to scan.'),
   top: z.number().int().min(1).max(200).default(25).describe('Counterparties to list, largest balance first.'),
-  company_id: z.string().regex(/^[0-9]+$/).optional().describe('X-Company-Id for firm tokens.'),
+  company_id: companyIdInput,
   include_imported: z
     .boolean()
     .default(true)
@@ -161,20 +120,16 @@ export function registerReportTools(server: McpServer, client: PennylaneClient, 
       },
       async ({ date_from, as_of, max_pages, top, company_id, include_imported }, ctx) => {
         try {
-          // Oldest first: if the scan stops at max_pages, what is missed is recent (not yet due), not the long overdue.
-          const args: Record<string, unknown> = { limit: 100, sort: 'id', company_id };
-          // Pennylane leaves out invoices created from imported entries unless asked, which would understate balances.
-          if (op.queryParams.includes('include_invoices_created_from_ledger_entries')) {
-            args.include_invoices_created_from_ledger_entries = include_imported;
-          }
-          if (date_from) args.filter = JSON.stringify([{ field: 'date', operator: 'gteq', value: date_from }]);
-          const page = (await executeOperation(client, op, args, { signal: ctx.mcpReq.signal, maxPages: max_pages })) as {
-            items: OpenItem[];
-            has_more?: boolean;
-          };
+          const res = await fetchOpenInvoices(client, op, {
+            signal: ctx.mcpReq.signal,
+            maxPages: max_pages,
+            companyId: company_id,
+            dateFrom: date_from,
+            includeImported: include_imported,
+          });
           const asOf = as_of ? new Date(`${as_of}T00:00:00Z`) : new Date();
-          const result = computeAging(page.items ?? [], r.side, asOf, !page.has_more, top);
-          return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
+          const result = computeAging(res.items, r.side, asOf, res.complete, top);
+          return structured({ ...result, invoices_scanned: res.scanned });
         } catch (err) {
           return errorResult(err);
         }

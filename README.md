@@ -25,9 +25,11 @@ An MCP server for the [Pennylane API v2](https://pennylane.readme.io/), generate
 
 |  |  |
 | --- | --- |
-| 🪶 **Small context** | 3 meta-tools (search → describe → call) instead of one tool per endpoint: about **3k tokens** of tool definitions instead of 110k+. |
+| 🪶 **Small context** | 3 meta-tools (search → describe → call) and a few reports instead of one tool per endpoint: about **5k tokens** of tool definitions instead of 110k+. |
 | 🔒 **Read-only by default** | Writes are opt-in. Webhook subscriptions, a data exfiltration channel, must be named explicitly. |
-| 📊 **Business reports** | Aged receivables and aged payables computed server-side, with structured output. |
+| 📊 **Business reports** | Aged receivables and payables, cash forecast, income statement summary with VAT, computed server-side with structured output. |
+| 🏦 **Bank reconciliation** | Scored suggestions of which open invoice each bank transaction settles, ready to apply after confirmation. |
+| 📎 **Uploads** | Receipts and Factur-X / UBL / CII e-invoices from allow-listed local folders (opt-in). |
 | ⚡ **MCP 2026-07-28** | Built on the v2 TypeScript SDK (stateless protocol, cache hints, tool annotations), still serving 2025-era clients. |
 | 🛡️ **Robust client** | Timeouts, cancellation, client-side rate limiting, retries on 429/5xx with `Retry-After`, size-capped responses. |
 | ✅ **Supply chain** | Published from CI with npm trusted publishing and SLSA provenance. Four runtime dependencies, no axios. |
@@ -130,6 +132,14 @@ Leave it unset to let the model pass `company_id` per call.
 > *"Quelles factures fournisseurs de plus de 1 000 € avons-nous reçues ce mois-ci ?"*
 >
 > *"What's the trial balance for fiscal year 2026?"*
+>
+> *"Will we run short of cash in the next three months?"*
+>
+> *"Summarise our first half: revenue, net result and VAT due, compared with last year."*
+>
+> *"Match last month's unreconciled bank transactions to invoices. Show me before applying anything."*
+>
+> *"Upload the PDF receipts in my Downloads/receipts folder."*
 
 In the default mode, the model finds the right endpoint by itself:
 
@@ -160,10 +170,11 @@ sequenceDiagram
 | `PENNYLANE_MCP_MAX_RESULT_CHARS` | `48000` | Larger results are truncated (lists keep `next_cursor`). |
 | `PENNYLANE_MCP_TIMEOUT_MS` | `30000` | Per-request timeout to Pennylane. |
 | `PENNYLANE_MCP_TRANSPORT` / `--transport` | `stdio` | `stdio` or `http`. |
+| `PENNYLANE_MCP_UPLOAD_DIRS` / `--upload-dirs` | none | Folders `pennylane_upload_file` may read, separated by `:` (`;` on Windows). Needs writes enabled. |
 
 ### Modes
 
-**`dynamic`** (default) exposes five tools:
+**`dynamic`** (default) exposes three meta-tools and the reports:
 
 | Tool | Purpose |
 | --- | --- |
@@ -172,14 +183,20 @@ sequenceDiagram
 | `pennylane_call_operation` | Validates arguments against the schema, then calls the API; `max_pages` follows pagination |
 | `pennylane_aged_receivables` | Aged balance of open customer invoices (structured output). Includes invoices created from imported entries (FEC, migrations) unless `include_imported: false` |
 | `pennylane_aged_payables` | Aged balance of open supplier invoices (structured output) |
+| `pennylane_cash_forecast` | Week-by-week cash projection per currency: bank balances plus open invoices on their deadlines, with the lowest projected balance |
+| `pennylane_financial_summary` | Income statement summary for a period from the trial balance (French chart of accounts): results, payroll, VAT collected and deductible, groups 60-79, change versus the previous year |
+| `pennylane_suggest_matches` | Bank reconciliation: scored invoice candidates for each transaction, with the call that records the match. Never matches by itself |
+| `pennylane_upload_file` | Only with writes and `PENNYLANE_MCP_UPLOAD_DIRS`: uploads a file attachment or imports a supplier e-invoice |
+
+The report and reconciliation tools are also registered in `full` mode.
 
 **`full`** registers one tool per operation (`pennylane_<operationId>`, e.g. `pennylane_get_customer_invoices`), each with `readOnlyHint`, `destructiveHint` and `idempotentHint` annotations. Combine it with `--toolsets` to keep the list short, for example `--mode full --toolsets customer_invoices,customers`. Use this mode with clients that load tools on demand.
 
 | Setup | Tools | Approx. context |
 | --- | ---: | ---: |
-| `dynamic` (default) | 5 | ~3k tokens |
-| `full`, read-only | 98 | ~37k tokens |
-| `full --toolsets all --allow-writes` | 178 | ~115k tokens |
+| `dynamic` (default) | 8 | ~5k tokens |
+| `full`, read-only | 101 | ~39k tokens |
+| `full --toolsets all --allow-writes` | 181 | ~117k tokens |
 
 <details>
 <summary><b>Toolsets</b></summary>
@@ -196,7 +213,8 @@ Run `npx @wanadev/pennylane-mcp --list-toolsets` for the list matching your inst
 - **Read-only unless enabled.** Write tools carry `destructiveHint`, so clients ask for confirmation.
 - **No silent exfiltration.** `webhooks` is opt-in: a webhook subscription sends company events to any URL.
 - **Validated input.** Path parameters are checked (`..` and `/` rejected) and arguments are schema-checked before any request.
-- **Narrow surface.** Multipart upload endpoints (attachments, e-invoice imports) are not exposed.
+- **Confirm before matching.** `pennylane_suggest_matches` only proposes; recording a match is a separate write call.
+- **Contained uploads.** `pennylane_upload_file` exists only with writes and explicit upload folders. Paths are resolved through symlinks and must stay inside those folders, hidden files are refused, and the file type is read from the content, not the extension. Other multipart endpoints are not exposed.
 
 Found a vulnerability? Please report it privately through [GitHub security advisories](https://github.com/wanadev/pennylane-mcp/security/advisories/new) rather than in a public issue.
 
@@ -245,6 +263,11 @@ src/
 │   ├── dynamic.ts     search / describe / call meta-tools
 │   ├── operations.ts  full mode: one tool per operation
 │   ├── reports.ts     aged receivables / payables
+│   ├── forecast.ts    cash forecast
+│   ├── financials.ts  income statement and VAT summary
+│   ├── reconcile.ts   bank reconciliation suggestions
+│   ├── upload.ts      file attachments and e-invoice imports
+│   ├── shared.ts      amounts, dates, open invoices, pagination
 │   └── execute.ts     argument mapping and pagination
 └── generated/
     └── catalog.ts     generated from openapi/accounting.json (git-ignored)

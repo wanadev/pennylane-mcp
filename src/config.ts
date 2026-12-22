@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { Command, Option } from 'commander';
 
 export type Mode = 'dynamic' | 'full';
@@ -18,6 +19,8 @@ export interface Config {
   allowedHosts: string[];
   maxResultChars: number;
   timeoutMs: number;
+  /** Folders pennylane_upload_file may read from; empty disables uploads. */
+  uploadDirs: string[];
   listToolsets: boolean;
 }
 
@@ -54,6 +57,7 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv, version: str
     .addOption(new Option('--transport <kind>', 'stdio or http').choices(['stdio', 'http']))
     .option('--host <host>', 'HTTP bind address (default 127.0.0.1)')
     .option('--port <port>', 'HTTP port (default 3000)')
+    .option('--upload-dirs <list>', `folders files may be uploaded from, separated by "${path.delimiter}" (needs --allow-writes)`)
     .option('--list-toolsets', 'print the available toolsets and exit')
     .addOption(new Option('--apiKey <key>').hideHelp())
     .allowExcessArguments(false)
@@ -101,6 +105,11 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv, version: str
     allowedHosts: list(env.PENNYLANE_MCP_ALLOWED_HOSTS) ?? (LOOPBACK.has(host) ? ['localhost', '127.0.0.1', '[::1]'] : []),
     maxResultChars: int('PENNYLANE_MCP_MAX_RESULT_CHARS', env.PENNYLANE_MCP_MAX_RESULT_CHARS, 48_000),
     timeoutMs: int('PENNYLANE_MCP_TIMEOUT_MS', env.PENNYLANE_MCP_TIMEOUT_MS, 30_000),
+    uploadDirs: (((o.uploadDirs as string | undefined) ?? env.PENNYLANE_MCP_UPLOAD_DIRS ?? '')
+      .split(path.delimiter)
+      .map((d) => d.trim())
+      .filter(Boolean)
+      .map((d) => path.resolve(d))),
     listToolsets: o.listToolsets === true,
   };
 }

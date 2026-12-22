@@ -9,6 +9,7 @@ export interface RequestOptions {
   pathParams?: Record<string, unknown>;
   /** Query parameters; undefined/null entries are dropped. */
   query?: Record<string, unknown>;
+  /** JSON-serialised, except FormData which is sent as multipart/form-data. */
   body?: unknown;
   /** Sent as X-Company-Id (firm tokens). Falls back to the client default. */
   companyId?: string;
@@ -158,8 +159,11 @@ export class PennylaneClient {
     }
     const companyId = opts.companyId ?? this.companyId;
     if (companyId) headers['X-Company-Id'] = companyId;
-    let body: string | undefined;
-    if (opts.body !== undefined) {
+    let body: string | FormData | undefined;
+    if (opts.body instanceof FormData) {
+      // fetch sets the multipart boundary itself.
+      body = opts.body;
+    } else if (opts.body !== undefined) {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(opts.body);
     }
