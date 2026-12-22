@@ -4,12 +4,12 @@
   "title": "Pennylane",
   "description": "Pennylane accounting API v2: invoices, customers, suppliers, ledger, transactions. Read-only by default.",
   "repository": { "url": "https://github.com/wanadev/pennylane-mcp", "source": "github" },
-  "version": "0.4.0",
+  "version": "0.5.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@wanadev/pennylane-mcp",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         { "name": "PENNYLANE_API_KEY", "description": "Pennylane API token", "isRequired": true, "isSecret": true },

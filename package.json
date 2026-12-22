@@ -1,6 +1,6 @@
 {
   "name": "@wanadev/pennylane-mcp",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "MCP server for the Pennylane API v2: read-only by default, compact dynamic tool discovery, generated from the official OpenAPI spec.",
   "type": "module",
   "main": "build/index.js",
